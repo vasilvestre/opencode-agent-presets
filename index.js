@@ -1,0 +1,182 @@
+// agent-presets — OpenCode v2 plugin.
+//
+// One JSON file maps preset names to agent models. The plugin applies the
+// active preset when it loads, and /preset <name> switches it without editing
+// any Markdown agent file.
+//
+// Every handler swallows its own errors. A preset that breaks a session is
+// worse than no preset.
+
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+const CONFIG_NAME = 'agent-presets.json'
+const STORAGE_KEY = 'preset'
+
+// "provider/model" or "provider/model#variant". The provider is the first
+// path segment: an OpenRouter model id contains slashes of its own.
+function parseModel(value) {
+  if (typeof value !== 'string') return null
+  const raw = value.trim()
+  const hash = raw.lastIndexOf('#')
+  const variant = hash > 0 ? raw.slice(hash + 1) : ''
+  const base = hash > 0 ? raw.slice(0, hash) : raw
+  const slash = base.indexOf('/')
+  if (slash < 1 || slash === base.length - 1) return null
+  const model = { providerID: base.slice(0, slash), id: base.slice(slash + 1) }
+  if (variant) model.variant = variant
+  return model
+}
+
+// A project file wins over the global one, so a repository can pin its own
+// models without touching the user's config.
+function configPaths(directory, home, env = process.env) {
+  const xdg = env.XDG_CONFIG_HOME || path.join(home, '.config')
+  return [
+    path.join(directory, CONFIG_NAME),
+    path.join(directory, '.opencode', CONFIG_NAME),
+    path.join(xdg, 'opencode', CONFIG_NAME),
+  ]
+}
+
+// First existing file wins. A file that exists but is broken stops the search
+// instead of falling back: the user must see the typo, not a silent default.
+function readConfig(files, warn = console.warn) {
+  for (const file of files) {
+    let text
+    try {
+      text = fs.readFileSync(file, 'utf8')
+    } catch {
+      continue
+    }
+    let parsed
+    try {
+      parsed = JSON.parse(text)
+    } catch {
+      warn(`agent-presets: ${file} is not valid JSON, no preset applied.`)
+      return null
+    }
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      Array.isArray(parsed) ||
+      !parsed.presets ||
+      typeof parsed.presets !== 'object' ||
+      Array.isArray(parsed.presets)
+    ) {
+      warn(`agent-presets: ${file} has no "presets" object, no preset applied.`)
+      return null
+    }
+    return { file, config: parsed }
+  }
+  return null
+}
+
+function presetNames(config) {
+  const presets = config?.presets
+  return presets && typeof presets === 'object' ? Object.keys(presets) : []
+}
+
+function presetEntries(config, name) {
+  const preset = config?.presets?.[name]
+  return preset && typeof preset === 'object' && !Array.isArray(preset) ? preset : {}
+}
+
+// A choice made with /preset wins, then the file's "preset", then the first
+// preset in the file.
+function activePreset(config, stored) {
+  const names = presetNames(config)
+  if (!names.length) return undefined
+  if (typeof stored === 'string' && names.includes(stored)) return stored
+  if (typeof config.preset === 'string' && names.includes(config.preset)) return config.preset
+  return names[0]
+}
+
+// Only agents that already exist are updated: creating one from a preset would
+// produce an agent with no prompt and no mode.
+function applyPreset(editor, config, name) {
+  for (const [agentID, value] of Object.entries(presetEntries(config, name))) {
+    const model = parseModel(value)
+    if (!model) continue
+    if (!editor.get(agentID)) continue
+    try {
+      editor.update(agentID, (agent) => {
+        agent.model = model
+      })
+    } catch {
+      // One bad agent must not stop the others.
+    }
+  }
+}
+
+function describePreset(config, name) {
+  const entries = Object.entries(presetEntries(config, name)).filter(([, value]) => parseModel(value))
+  if (!entries.length) return 'no agent models'
+  return entries.map(([agentID, value]) => `${agentID}=${value}`).join(', ')
+}
+
+export { parseModel, configPaths, readConfig, presetNames, presetEntries, activePreset, applyPreset }
+
+export default {
+  id: 'vasilvestre.opencode-agent-presets',
+  async setup(ctx) {
+    const directory = ctx.location?.directory ?? process.cwd()
+    const files = configPaths(directory, os.homedir(), process.env)
+    const warn = (message) => {
+      try {
+        console.warn(message)
+      } catch {
+        // No console is still a working plugin.
+      }
+    }
+
+    let loaded = readConfig(files, warn)
+    let stored
+    try {
+      stored = await ctx.storage.get(STORAGE_KEY)
+    } catch {
+      stored = undefined
+    }
+    let current = activePreset(loaded?.config, stored)
+
+    await ctx.agent.transform((editor) => {
+      try {
+        applyPreset(editor, loaded?.config, current)
+      } catch {
+        // A broken preset must not break agent loading.
+      }
+    })
+
+    await ctx.command.transform((editor) => {
+      editor.add({
+        name: 'preset',
+        description: 'List agent model presets, or apply one: /preset cheap',
+        execute: async ({ sessionID, prompt }) => {
+          try {
+            // Re-read the file so an edited preset applies without a restart.
+            loaded = readConfig(files, warn)
+            const names = presetNames(loaded?.config)
+            const arg = String(prompt?.text ?? '').trim().split(/\s+/)[0]
+            let text
+            if (!arg) {
+              text = names.length
+                ? `Presets: ${names.join(', ')}. Active: ${current ?? 'none'}.`
+                : `No ${CONFIG_NAME} found. Create one, then run /preset <name>.`
+            } else if (!names.includes(arg)) {
+              text = `Unknown preset ${arg}. Known: ${names.join(', ') || 'none'}.`
+            } else {
+              await ctx.storage.set(STORAGE_KEY, arg)
+              current = arg
+              await ctx.agent.reload()
+              text = `Preset ${arg}: ${describePreset(loaded.config, arg)}.`
+            }
+            await ctx.session.synthetic({ sessionID, text })
+          } catch (error) {
+            warn(`agent-presets: ${error?.message ?? error}`)
+          }
+        },
+      })
+    })
+  },
+}
