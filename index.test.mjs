@@ -33,6 +33,10 @@ function makeEditor(agents) {
 // Mirrors the real registry: reload resets the agents, then replays the
 // registered transforms in order.
 function makeCtx(directory, agentIDs) {
+  // setup() falls back to the real home for the global file. Point that
+  // fallback at a scratch directory so a developer's own presets never leak
+  // into a test run.
+  process.env.XDG_CONFIG_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'presets-home-'))
   const agents = new Map(agentIDs.map((id) => [id, { id }]))
   const transforms = []
   const commands = []
