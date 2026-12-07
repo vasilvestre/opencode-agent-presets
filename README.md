@@ -37,8 +37,8 @@ Example:
   "preset": "cheap",
   "presets": {
     "cheap": {
-      "explore": "opencode-go/deepseek-v4.1-flash#fast",
-      "librarian": "opencode-go/deepseek-v4.1-flash#fast"
+      "explore": "opencode-go/deepseek-v4.1-flash#low",
+      "librarian": "opencode-go/deepseek-v4.1-flash#low"
     },
     "deep": {
       "explore": "anthropic/claude-haiku-4-5",
@@ -87,6 +87,9 @@ you can edit the file while OpenCode runs and apply the change with
   writes a warning to the log. It never stops an agent from loading.
 - Variants come from the provider. The plugin passes an unknown variant
   through, and the provider decides what to do with it.
+- Prefer a reasoning-effort variant such as `#low` over one that turns thinking
+  off. On a small model, a thinking-off variant repeats the same tool call
+  until the turn limit.
 
 ## Test
 
@@ -99,7 +102,7 @@ Next:
 ```bash
 opencode plugin add @vasilvestre/opencode-agent-presets
 mkdir -p ~/.config/opencode
-printf '%s\n' '{"preset":"cheap","presets":{"cheap":{"explore":"opencode-go/deepseek-v4.1-flash#fast"}}}' > ~/.config/opencode/agent-presets.json
+printf '%s\n' '{"preset":"cheap","presets":{"cheap":{"explore":"opencode-go/deepseek-v4.1-flash#low"}}}' > ~/.config/opencode/agent-presets.json
 ```
 
 Then run `/preset` in OpenCode to confirm the plugin sees the file.
