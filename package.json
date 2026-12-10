@@ -1,6 +1,6 @@
 {
   "name": "@vasilvestre/opencode-agent-presets",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Per-agent model presets for OpenCode v2, switched with /preset.",
   "keywords": [
     "opencode",
