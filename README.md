@@ -9,15 +9,16 @@ not to the prompt.
 
 ## Install
 
-```bash
-opencode plugin add @vasilvestre/opencode-agent-presets
-```
+The package is not on npm yet. Until it is, clone the repository and point the
+config at the folder:
 
-Or add it to `plugins` in `opencode.jsonc`:
+```bash
+git clone https://github.com/vasilvestre/opencode-agent-presets
+```
 
 ```jsonc
 {
-  "plugins": ["@vasilvestre/opencode-agent-presets"]
+  "plugins": ["./opencode-agent-presets"]
 }
 ```
 
