@@ -9,8 +9,11 @@ not to the prompt.
 
 ## Install
 
-The package is not on npm yet. Until it is, clone the repository and point the
-config at the folder:
+```bash
+opencode plugin add @vasilvestre/opencode-agent-presets
+```
+
+To run it from a clone instead, point the config at the folder:
 
 ```bash
 git clone https://github.com/vasilvestre/opencode-agent-presets
