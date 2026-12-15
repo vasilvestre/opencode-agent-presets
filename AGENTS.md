@@ -13,7 +13,7 @@ It registers two things:
 | `agent.transform` | writes `model` on the agents listed in the active preset |
 | `command.transform` | adds `/preset`, which lists, switches, and reloads |
 
-The plugin is one file, `index.js`, with no build step and no dependency.
+The plugin is one file, `index.js`, with no build step and one dependency: `@vasilvestre/opencode-plugin-kit`.
 
 ## Layout
 
@@ -41,9 +41,9 @@ The plugin is one file, `index.js`, with no build step and no dependency.
   `ctx.storage` under `preset`, never in the user's file.
 - **Never write to the config file.** The plugin reads
   `agent-presets.json`. It never edits it.
-- **No dependency.** The plugin imports only `node:fs`, `node:os`, and
-  `node:path`. Adding a package to a small plugin is a cost the user pays on
-  every install.
+- **Only the kit dependency.** The plugin imports `node:fs`, `node:os`,
+  `node:path`, and `@vasilvestre/opencode-plugin-kit`. Adding another package
+  to a small plugin is a cost the user pays on every install.
 
 ## API shapes
 

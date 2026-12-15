@@ -10,6 +10,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { makeLogger } from '@vasilvestre/opencode-plugin-kit'
 
 const CONFIG_NAME = 'agent-presets.json'
 const STORAGE_KEY = 'preset'
@@ -121,6 +122,7 @@ export { parseModel, configPaths, readConfig, presetNames, presetEntries, active
 export default {
   id: 'vasilvestre.opencode-agent-presets',
   async setup(ctx) {
+    const log = makeLogger('opencode-agent-presets', ctx.options ?? ctx?.options)
     const directory = ctx.location?.directory ?? process.cwd()
     const files = configPaths(directory, os.homedir(), process.env)
     const warn = (message) => {
@@ -169,6 +171,7 @@ export default {
               await ctx.storage.set(STORAGE_KEY, arg)
               current = arg
               await ctx.agent.reload()
+              log('apply', { preset: arg })
               text = `Preset ${arg}: ${describePreset(loaded.config, arg)}.`
             }
             await ctx.session.synthetic({ sessionID, text })

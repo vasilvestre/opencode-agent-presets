@@ -1,6 +1,6 @@
 {
   "name": "@vasilvestre/opencode-agent-presets",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Per-agent model presets for OpenCode v2, switched with /preset.",
   "keywords": [
     "opencode",
@@ -32,6 +32,9 @@
     "README.md",
     "LICENSE"
   ],
+  "dependencies": {
+    "@vasilvestre/opencode-plugin-kit": "^0.1.1"
+  },
   "scripts": {
     "test": "node --test index.test.mjs"
   },
