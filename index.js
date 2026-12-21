@@ -94,13 +94,14 @@ function activePreset(config, stored) {
   return names[0]
 }
 
-// Only agents that already exist are updated: creating one from a preset would
-// produce an agent with no prompt and no mode.
-function applyPreset(editor, config, name) {
+// Agents from user config load after plugin transforms in OpenCode v2.6, so
+// editor.get misses them. `known` holds ids from ctx.agent.list() and lets the
+// preset update those agents before the config layer merges over them.
+function applyPreset(editor, config, name, known) {
   for (const [agentID, value] of Object.entries(presetEntries(config, name))) {
     const model = parseModel(value)
     if (!model) continue
-    if (!editor.get(agentID)) continue
+    if (!editor.get(agentID) && !(known && known.has(agentID))) continue
     try {
       editor.update(agentID, (agent) => {
         agent.model = model
@@ -111,13 +112,49 @@ function applyPreset(editor, config, name) {
   }
 }
 
+async function refreshKnown(ctx, known) {
+  if (typeof ctx?.agent?.list !== 'function') return false
+  try {
+    const result = await ctx.agent.list()
+    const agents = Array.isArray(result) ? result : result?.data ?? []
+    let changed = false
+    for (const agent of agents) {
+      if (agent?.id && !known.has(agent.id)) {
+        known.add(agent.id)
+        changed = true
+      }
+    }
+    return changed
+  } catch {
+    return false
+  }
+}
+
+function wantedAgentIDs(config) {
+  const ids = new Set()
+  for (const name of presetNames(config)) {
+    for (const id of Object.keys(presetEntries(config, name))) ids.add(id)
+  }
+  return ids
+}
+
 function describePreset(config, name) {
   const entries = Object.entries(presetEntries(config, name)).filter(([, value]) => parseModel(value))
   if (!entries.length) return 'no agent models'
   return entries.map(([agentID, value]) => `${agentID}=${value}`).join(', ')
 }
 
-export { parseModel, configPaths, readConfig, presetNames, presetEntries, activePreset, applyPreset }
+export {
+  parseModel,
+  configPaths,
+  readConfig,
+  presetNames,
+  presetEntries,
+  activePreset,
+  applyPreset,
+  refreshKnown,
+  wantedAgentIDs,
+}
 
 export default {
   id: 'vasilvestre.opencode-agent-presets',
@@ -141,14 +178,34 @@ export default {
       stored = undefined
     }
     let current = activePreset(loaded?.config, stored)
+    const known = new Set()
 
     await ctx.agent.transform((editor) => {
       try {
-        applyPreset(editor, loaded?.config, current)
+        applyPreset(editor, loaded?.config, current, known)
       } catch {
         // A broken preset must not break agent loading.
       }
     })
+
+    // Config agents (Markdown files) appear in ctx.agent.list() after plugin
+    // setup. Refresh until they do so the preset reaches them too.
+    if (loaded && typeof ctx?.agent?.list === 'function') {
+      const wanted = wantedAgentIDs(loaded.config)
+      let attempts = 0
+      const refresh = async () => {
+        try {
+          const changed = await refreshKnown(ctx, known)
+          if (changed) await ctx.agent.reload()
+        } catch {
+          // Keep the preset that already applied.
+        }
+        attempts += 1
+        const missing = [...wanted].some((id) => !known.has(id))
+        if (missing && attempts < 12) setTimeout(() => void refresh(), 250)
+      }
+      setTimeout(() => void refresh(), 0)
+    }
 
     await ctx.command.transform((editor) => {
       editor.add({
@@ -168,6 +225,7 @@ export default {
             } else if (!names.includes(arg)) {
               text = `Unknown preset ${arg}. Known: ${names.join(', ') || 'none'}.`
             } else {
+              await refreshKnown(ctx, known)
               await ctx.storage.set(STORAGE_KEY, arg)
               current = arg
               await ctx.agent.reload()

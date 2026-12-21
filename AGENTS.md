@@ -29,9 +29,10 @@ The plugin is one file, `index.js`, with no build step and one dependency: `@vas
 
 - **Fail silent.** Every handler body sits in `try/catch`. A preset that
   breaks a session is worse than no preset.
-- **Never create an agent.** `applyPreset` writes only to an id that
-  `editor.get` already returns. A new agent made from a preset has no prompt,
-  no mode, and no permissions.
+- **Never invent an agent.** `applyPreset` writes to ids the editor returns,
+  or to ids `ctx.agent.list()` reports after the location loads. OpenCode
+  loads config agents after plugin transforms, so the plugin refreshes known
+  ids and reloads once. A preset entry that matches neither is ignored.
 - **Touch `model` only.** Prompts, tools, permissions, modes, and instructions
   belong to the user's agent files.
 - **The first existing file wins.** A project file overrides the global one. A

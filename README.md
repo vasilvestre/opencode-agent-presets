@@ -79,7 +79,9 @@ you can edit the file while OpenCode runs and apply the change with
 - `agent.model` only. Prompts, tools, permissions, modes, and instructions stay
   as they are.
 - Only agents that already exist. A wrong agent id changes nothing and creates
-  nothing.
+  nothing. OpenCode loads Markdown and `agents` entries after plugin
+  transforms, so the plugin refreshes ids from `ctx.agent.list()` briefly
+  after load and reloads once to reach them.
 - Not the model of the current session. Set `model` in `opencode.jsonc` for
   that one.
 

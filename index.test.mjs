@@ -26,7 +26,10 @@ function write(file, value) {
 function makeEditor(agents) {
   return {
     get: (id) => agents.get(id),
-    update: (id, fn) => fn(agents.get(id)),
+    update: (id, fn) => {
+      if (!agents.has(id)) agents.set(id, { id })
+      fn(agents.get(id))
+    },
   }
 }
 
@@ -194,6 +197,21 @@ test('applyPreset never creates an agent', () => {
   assert.equal(agents.has('ghost'), false)
 })
 
+test('applyPreset updates an agent known from ctx.agent.list before the editor lists it', () => {
+  const agent = { id: 'executor' }
+  const editor = {
+    get: () => undefined,
+    update: (_id, fn) => fn(agent),
+  }
+  applyPreset(
+    editor,
+    { presets: { cheap: { executor: 'go/flash' } } },
+    'cheap',
+    new Set(['executor']),
+  )
+  assert.deepEqual(agent.model, { providerID: 'go', id: 'flash' })
+})
+
 test('applyPreset skips invalid model values', () => {
   const agents = new Map([['explore', { id: 'explore' }]])
   applyPreset(makeEditor(agents), { presets: { cheap: { explore: 'flash' } } }, 'cheap')
@@ -225,6 +243,16 @@ test('setup applies the project preset to existing agents', async () => {
   assert.deepEqual(agents.get('explore').model, { providerID: 'go', id: 'flash', variant: 'fast' })
   assert.deepEqual(agents.get('oracle').model, { providerID: 'go', id: 'pro' })
   assert.equal(agents.get('build').model, undefined)
+})
+
+test('setup applies the preset to agents listed later by ctx.agent.list', async () => {
+  const dir = tempDir()
+  write(path.join(dir, 'agent-presets.json'), { presets: { cheap: { executor: 'go/flash' } } })
+  const { ctx, agents } = makeCtx(dir, ['explore'])
+  ctx.agent.list = async () => ({ data: [{ id: 'explore' }, { id: 'executor' }] })
+  await plugin.setup(ctx)
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.deepEqual(agents.get('executor')?.model, { providerID: 'go', id: 'flash' })
 })
 
 test('setup lets a stored choice win over the file', async () => {
