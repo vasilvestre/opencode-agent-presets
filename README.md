@@ -6,6 +6,8 @@ and without restarting OpenCode.
 
 This project is not built by the OpenCode team and is not affiliated with it in any way.
 
+Only OpenCode v2 is supported. OpenCode v1 is not.
+
 Agent files stay model-free: the model belongs to the machine and to the task,
 not to the prompt.
 
